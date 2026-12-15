@@ -1,0 +1,14 @@
+# Build artifacts
+build/
+*.exe
+*.out
+*.o
+*.obj
+
+# IDE / Editor
+.vscode/
+.vs/
+*.user
+
+# Generated large benchmark datasets (keep small sample in data/ if needed)
+data/*_100k.csv

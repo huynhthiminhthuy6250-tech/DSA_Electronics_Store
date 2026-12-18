@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechCore DSA — Cửa hàng Linh kiện Điện tử &amp; Công nghệ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- STICKY E-COMMERCE HEADER -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand" id="brandLogo">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <rect x="9" y="9" width="6" height="6" />
+            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">TechCore <strong>DSA</strong></span>
+          <span class="brand-sub">Linh kiện &amp; Điều phối C++</span>
+        </div>
+      </a>
+
+      <!-- Thanh tìm kiếm trung tâm (Prefix Trie + SKU Lookup) -->
+      <div class="header-search-wrap" id="headerSearchWrap">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+          </span>
+          <input
+            type="text"
+            id="globalSearchInput"
+            placeholder="Tìm tên sản phẩm (Trie) hoặc nhập mã SKU (VD: SKU-00001)..."
+            autocomplete="off"
+          />
+          <button class="btn btn-primary btn-sm search-sku-btn" id="btnHeaderSkuLookup" type="button" title="Tra cứu chính xác theo SKU (HashTable)">
+            Tra cứu SKU
+          </button>
+        </div>
+        <div id="searchDropdown" class="search-dropdown hidden" role="listbox" aria-label="Gợi ý sản phẩm theo tiền tố"></div>
+      </div>
+
+      <!-- Cụm nút hành động nhanh -->
+      <div class="header-actions">
+        <button class="btn btn-primary btn-sm" id="btnOpenAddProduct" type="button">
+          <span>+ Thêm SP</span>
+        </button>
+        <button class="btn btn-warning btn-sm" id="btnUndo" type="button" title="Hoàn tác thao tác kho gần nhất (UndoStack)">
+          <span>↶ Hoàn tác</span>
+        </button>
+        <button class="btn btn-outline btn-sm" id="btnSaveCsv" type="button" title="Lưu dữ liệu ra file CSV">
+          <span>💾 Lưu CSV</span>
+        </button>
+        <label class="switch-pill" title="Bật / Thu gọn Hộp Hậu trường DSA">
+          <input type="checkbox" id="toggleInspector" checked />
+          <span>DSA</span>
+        </label>
+        <button class="btn btn-outline btn-sm btn-icon-only" id="themeToggleBtn" type="button" title="Chuyển chế độ Sáng / Tối" aria-label="Chuyển chế độ Sáng / Tối">
+          🌙
+        </button>
+      </div>
+    </div>
+
+    <!-- Thanh điều hướng Tab -->
+    <div class="subnav">
+      <div class="subnav-inner">
+        <nav class="tabs" role="tablist" aria-label="Chuyển tab chính">
+          <button class="tab-btn active" id="tabBtnInteractive" data-tab="interactive" role="tab" aria-selected="true">
+            Cửa hàng &amp; Điều phối đơn hàng
+          </button>
+          <button class="tab-btn" id="tabBtnBenchmark" data-tab="benchmark" role="tab" aria-selected="false">
+            Bằng chứng hiệu năng (Benchmark)
+          </button>
+        </nav>
+        <div class="subnav-hint">
+          <span>Mọi thao tác tìm kiếm, lọc giá, heap &amp; undo đều thực thi trực tiếp trên C++ Engine</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Toast thông báo nổi -->
+    <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- HỘP HẬU TRƯỜNG DSA (DSA INSPECTOR DOCK) -->
+    <section id="dsaInspectorBox" class="inspector-dock" aria-label="Hộp Hậu trường DSA">
+      <div class="inspector-dock-inner">
+        <div class="inspector-badge-group">
+          <span class="dot-pulse"></span>
+          <span class="inspector-title">Hậu trường DSA</span>
+          <span id="metaEngineMode" class="badge badge-neutral">Chưa gọi API</span>
+        </div>
+        <div class="inspector-metrics">
+          <div class="metric-pill">
+            <span class="metric-k">Hàm C++</span>
+            <code id="metaFunction" class="metric-v">—</code>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-k">Cấu trúc</span>
+            <span id="metaStructure" class="metric-v">—</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-k">Độ phức tạp</span>
+            <code id="metaComplexity" class="metric-v">—</code>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-k">Thực thi</span>
+            <span id="metaElapsed" class="metric-v mono">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: CỬA HÀNG & ĐIỀU PHỐI -->
+    <section id="tab-interactive" class="tab-panel active">
+      <!-- THANH THỐNG KÊ NHANH (KPI CARDS) -->
+      <div class="kpi-grid kpi-grid-3">
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+              <line x1="12" y1="22.08" x2="12" y2="12" />
+            </svg>
+          </div>
+          <div class="kpi-info">
+            <span class="kpi-label">Tổng sản phẩm</span>
+            <strong class="kpi-value mono" id="kpiTotalProducts">0</strong>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-emerald">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9Z" />
+              <path d="m3 9 2.45-4.9A2 2 0 0 1 7.24 3h9.52a2 2 0 0 1 1.8 1.1L21 9" />
+              <path d="M12 3v6" />
+            </svg>
+          </div>
+          <div class="kpi-info">
+            <span class="kpi-label">Tổng tồn kho</span>
+            <strong class="kpi-value mono" id="kpiTotalStock">0</strong>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-indigo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+          </div>
+          <div class="kpi-info">
+            <span class="kpi-label">Trạng thái Engine</span>
+            <strong class="kpi-value" id="kpiEngineStatus">Đang kết nối...</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- BỐ CỤC CHÍNH: KHO HÀNG (TRÁI) & ĐIỀU PHỐI ĐƠN (PHẢI) -->
+      <div class="workspace-grid">
+        <!-- CỤM SẢN PHẨM (STOREFRONT) -->
+        <section class="card storefront-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Gian hàng Linh kiện &amp; Thiết bị</h2>
+              <p class="panel-desc" id="productCountLabel">Đang tải danh sách sản phẩm...</p>
+            </div>
+            <div class="panel-toolbar">
+              <div class="view-switcher" role="group" aria-label="Chế độ hiển thị sản phẩm">
+                <button class="view-btn active" id="btnViewGrid" type="button" title="Xem dạng lưới thẻ">
+                  ⊞ Lưới
+                </button>
+                <button class="view-btn" id="btnViewTable" type="button" title="Xem dạng bảng quản trị">
+                  ☰ Bảng
+                </button>
+              </div>
+              <button class="btn btn-outline btn-sm" id="btnRefreshProducts" type="button">↻ Tải tất cả</button>
+            </div>
+          </div>
+
+          <!-- Thanh lọc khoảng giá trực quan -->
+          <div class="price-filter-bar">
+            <div class="price-presets" role="group" aria-label="Chọn nhanh khoảng giá">
+              <button class="chip active" data-min="" data-max="" type="button">Tất cả</button>
+              <button class="chip" data-min="0" data-max="4999999" type="button">Dưới 5 triệu</button>
+              <button class="chip" data-min="5000000" data-max="15000000" type="button">5 – 15 triệu</button>
+              <button class="chip" data-min="15000001" data-max="30000000" type="button">15 – 30 triệu</button>
+              <button class="chip" data-min="30000001" data-max="" type="button">Trên 30 triệu</button>
+            </div>
+            <div class="price-custom">
+              <input type="number" id="minPriceInput" placeholder="Giá từ (đ)" min="0" />
+              <span class="sep">–</span>
+              <input type="number" id="maxPriceInput" placeholder="Đến (đ)" min="0" />
+              <button class="btn btn-primary btn-sm" id="btnFilterPrice" type="button">Lọc giá</button>
+            </div>
+          </div>
+
+          <!-- Chế độ 1: Lưới thẻ sản phẩm -->
+          <div id="productsGridView" class="products-grid"></div>
+
+          <!-- Chế độ 2: Bảng quản trị -->
+          <div id="productsTableView" class="table-wrap hidden">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Tên sản phẩm</th>
+                  <th>Danh mục</th>
+                  <th class="text-right">Giá bán</th>
+                  <th class="text-right">Tồn kho</th>
+                  <th class="text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="productsTableBody">
+                <tr><td colspan="6" class="empty-cell">Đang tải dữ liệu...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- CỤM ĐIỀU PHỐI ĐƠN HÀNG -->
+        <aside class="card orders-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Điều phối Đơn hàng</h2>
+              <p class="panel-desc">Hàng đợi ưu tiên Max-Heap (OrderHeap)</p>
+            </div>
+            <div class="panel-toolbar">
+              <button class="btn btn-outline btn-sm" id="btnRefreshOrders" type="button">↻</button>
+              <button class="btn btn-primary btn-sm" id="btnOpenCreateOrder" type="button">+ Tạo đơn</button>
+            </div>
+          </div>
+
+          <!-- Thẻ nổi bật: Đỉnh Priority Queue -->
+          <div id="topOrderHero" class="top-order-hero">
+            <div class="top-order-label">
+              <span class="heap-crown">★</span>
+              <span>Đơn ưu tiên cao nhất — Kế tiếp được xử lý</span>
+            </div>
+            <div id="topOrderContent" class="top-order-empty">
+              Chưa có đơn hàng PENDING kế tiếp.
+            </div>
+            <button class="btn btn-success btn-block" id="btnProcessNextOrder" type="button" disabled>
+              ▶ Xử lý đơn ưu tiên cao nhất
+            </button>
+          </div>
+
+          <!-- Danh sách đơn PENDING -->
+          <div class="orders-section-header">
+            <span id="orderPendingLabel">Đơn đang chờ (PENDING): 0</span>
+          </div>
+          <div id="pendingOrdersList" class="orders-list">
+            <div class="orders-empty-state">
+              <div class="orders-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg>
+              </div>
+              <p class="orders-empty-text">Chưa có đơn hàng nào. Bấm 'Tạo đơn' trên sản phẩm hoặc nút '+ Tạo đơn' để bắt đầu.</p>
+            </div>
+          </div>
+
+          <!-- Lịch sử đơn đã xử lý / hủy -->
+          <div class="orders-section-header mt-16">
+            <span id="orderHistoryLabel">Đã xử lý / Đã hủy: 0</span>
+          </div>
+          <div id="historyOrdersList" class="orders-list orders-list-sm">
+            <div class="empty-cell">Chưa có lịch sử đơn hàng.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: BẰNG CHỨNG HIỆU NĂNG (BENCHMARK) -->
+    <section id="tab-benchmark" class="tab-panel">
+      <div class="card panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Bằng chứng hiệu năng (Benchmark)</h2>
+            <p class="panel-desc">So sánh thời gian thực thi (ms) tại 2 mốc 10.000 và 100.000 bản ghi</p>
+          </div>
+          <button class="btn btn-outline btn-sm" id="btnReloadBenchmark" type="button">↻ Tải lại số liệu</button>
+        </div>
+
+        <div id="benchmarkModeNotice" class="notice-banner hidden"></div>
+
+        <!-- Thẻ nhận xét độ tăng trưởng O(n) -->
+        <div class="insight-cards-grid">
+          <div class="insight-card">
+            <h3>Nhận xét độ tăng trưởng $O(n)$ của Baseline</h3>
+            <p id="benchmarkGrowthInsight">
+              Khi quy mô dữ liệu tăng gấp 10 lần (từ 10.000 lên 100.000 bản ghi), thời gian thực thi của Baseline tuyến tính tăng xấp xỉ <strong>10×</strong> ở cả 4 thao tác do phải duyệt tuần tự toàn bộ mảng.
+            </p>
+          </div>
+          <div class="insight-card insight-card-accent">
+            <h3>Lợi thế kiến trúc DSA Core</h3>
+            <p>
+              Nhờ <code>HashTable</code> ($O(1)$), <code>PriceIndex</code> ($O(\log N + k)$), <code>Trie</code> ($O(L + k)$) và <code>OrderHeap</code> ($O(\log M)$), tốc độ truy vấn gần như giữ ổn định khi dữ liệu phình to.
+            </p>
+          </div>
+        </div>
+
+        <div class="charts-grid mt-16">
+          <div class="chart-card">
+            <h3>Mốc 10.000 bản ghi (ms)</h3>
+            <div class="chart-box">
+              <canvas id="chart10k"></canvas>
+            </div>
+          </div>
+          <div class="chart-card">
+            <h3>Mốc 100.000 bản ghi (ms)</h3>
+            <div class="chart-box">
+              <canvas id="chart100k"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-24">
+          <h3>Bảng số liệu thực đo &amp; Hệ số tăng tốc</h3>
+          <div class="table-wrap mt-8">
+            <table class="projector-table">
+              <thead>
+                <tr>
+                  <th>Quy mô dữ liệu</th>
+                  <th>Thao tác</th>
+                  <th class="text-right">Số truy vấn</th>
+                  <th class="text-right">Baseline (ms)</th>
+                  <th class="text-right">DSA Core (ms)</th>
+                  <th class="text-right">Tăng tốc (Speedup)</th>
+                </tr>
+              </thead>
+              <tbody id="benchmarkTableBody">
+                <tr><td colspan="6" class="empty-cell">Đang tải dữ liệu benchmark...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mt-24">
+          <h3>Bảng đối chiếu độ phức tạp lý thuyết</h3>
+          <div class="table-wrap mt-8">
+            <table class="projector-table">
+              <thead>
+                <tr>
+                  <th>Thao tác nghiệp vụ</th>
+                  <th>Cấu trúc dữ liệu DSA Core</th>
+                  <th>Baseline (Mảng tuyến tính)</th>
+                  <th>DSA Core</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Tra cứu sản phẩm theo SKU (MC1)</td>
+                  <td><code>HashTable</code></td>
+                  <td><code>O(N)</code></td>
+                  <td><code class="text-accent">O(1) trung bình</code></td>
+                </tr>
+                <tr>
+                  <td>Lọc sản phẩm theo khoảng giá (MC2)</td>
+                  <td><code>PriceIndex</code> (MergeSort + Binary Search)</td>
+                  <td><code>O(N)</code></td>
+                  <td><code class="text-accent">O(log N + k)</code></td>
+                </tr>
+                <tr>
+                  <td>Gợi ý tên sản phẩm theo tiền tố (R3)</td>
+                  <td><code>Trie</code></td>
+                  <td><code>O(N · L)</code></td>
+                  <td><code class="text-accent">O(L + k)</code></td>
+                </tr>
+                <tr>
+                  <td>Điều phối đơn hàng ưu tiên (R4)</td>
+                  <td><code>OrderHeap</code> (Binary Max-Heap)</td>
+                  <td><code>O(M)</code></td>
+                  <td><code class="text-accent">O(log M)</code></td>
+                </tr>
+                <tr>
+                  <td>Hoàn tác thao tác kho gần nhất (R5)</td>
+                  <td><code>UndoStack</code></td>
+                  <td><code>O(N)</code></td>
+                  <td><code class="text-accent">O(1) / O(log N)</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL 1: THÊM SẢN PHẨM MỚI -->
+  <div id="modalAddProduct" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalAddTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalAddTitle">Thêm sản phẩm mới vào kho</h3>
+        <button class="modal-close" data-close-modal="modalAddProduct" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <form id="addProductForm" class="modal-body">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="newProdSku">Mã SKU</label>
+            <input type="text" id="newProdSku" placeholder="VD: GPU-RTX4070-01" required />
+          </div>
+          <div class="field">
+            <label for="newProdCategory">Danh mục</label>
+            <select id="newProdCategory">
+              <option value="GPU">GPU — Card đồ họa</option>
+              <option value="CPU">CPU — Vi xử lý</option>
+              <option value="RAM">RAM — Bộ nhớ</option>
+              <option value="STORAGE">STORAGE — Ổ cứng SSD</option>
+              <option value="PERIPHERAL">PERIPHERAL — Thiết bị ngoại vi</option>
+              <option value="OTHER">OTHER — Khác</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="newProdName">Tên sản phẩm</label>
+          <input type="text" id="newProdName" placeholder="VD: ASUS Dual GeForce RTX 4070 12GB" required />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="newProdPrice">Giá bán (VNĐ)</label>
+            <input type="number" id="newProdPrice" placeholder="VD: 16990000" min="1" required />
+          </div>
+          <div class="field">
+            <label for="newProdStock">Số lượng tồn kho</label>
+            <input type="number" id="newProdStock" placeholder="VD: 15" min="0" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" data-close-modal="modalAddProduct" type="button">Hủy</button>
+          <button class="btn btn-primary" type="submit">Lưu sản phẩm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: SỬA GIÁ / ĐỔI TỒN KHO -->
+  <div id="modalEditProduct" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalEditTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalEditTitle">Cập nhật sản phẩm</h3>
+        <button class="modal-close" data-close-modal="modalEditProduct" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-product-summary">
+          <code id="editModalSku" class="mono">SKU</code>
+          <strong id="editModalName">Tên sản phẩm</strong>
+        </div>
+
+        <form id="editPriceForm" class="modal-subform">
+          <label for="editPriceInput">Cập nhật giá bán mới (VNĐ)</label>
+          <div class="input-group">
+            <input type="number" id="editPriceInput" min="1" required />
+            <button class="btn btn-primary btn-sm" type="submit">Cập nhật giá</button>
+          </div>
+        </form>
+
+        <form id="editStockForm" class="modal-subform">
+          <label for="editStockDeltaInput">Điều chỉnh tồn kho (+/- số lượng)</label>
+          <div class="input-group">
+            <input type="number" id="editStockDeltaInput" value="5" required />
+            <button class="btn btn-outline btn-sm" type="submit">Đổi tồn kho</button>
+          </div>
+          <small class="field-hint">Tồn kho hiện tại: <strong id="editModalCurrentStock">0</strong> (nhập số âm để xuất kho, dương để nhập thêm)</small>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: TẠO ĐƠN HÀNG -->
+  <div id="modalCreateOrder" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalOrderTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalOrderTitle">Tạo đơn hàng mới</h3>
+        <button class="modal-close" data-close-modal="modalCreateOrder" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <form id="createOrderForm" class="modal-body">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="orderIdInput">Mã đơn hàng</label>
+            <input type="text" id="orderIdInput" placeholder="VD: ORD-101" required />
+          </div>
+          <div class="field">
+            <label for="orderSkuInput">Mã SKU sản phẩm</label>
+            <input type="text" id="orderSkuInput" placeholder="VD: SKU-00001" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="orderQtyInput">Số lượng</label>
+            <input type="number" id="orderQtyInput" value="1" min="1" required />
+          </div>
+          <div class="field">
+            <label for="orderPriorityInput">Mức ưu tiên</label>
+            <select id="orderPriorityInput">
+              <option value="1">1 — Thường</option>
+              <option value="2">2 — Ưu tiên</option>
+              <option value="3">3 — Hỏa tốc</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" data-close-modal="modalCreateOrder" type="button">Hủy</button>
+          <button class="btn btn-primary" type="submit">Xác nhận tạo đơn</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: XÁC NHẬN XÓA SẢN PHẨM -->
+  <div id="modalConfirmDelete" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalDeleteTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header modal-header-danger">
+        <div class="modal-title-with-icon">
+          <span class="modal-danger-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+              <line x1="10" y1="11" x2="10" y2="17" />
+              <line x1="14" y1="11" x2="14" y2="17" />
+            </svg>
+          </span>
+          <h3 id="modalDeleteTitle">Xác nhận xóa sản phẩm</h3>
+        </div>
+        <button class="modal-close" data-close-modal="modalConfirmDelete" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-confirm-lead">Bạn có chắc chắn muốn xóa sản phẩm này khỏi kho hàng?</p>
+        <div class="modal-product-summary modal-product-summary-danger">
+          <code id="deleteModalSku" class="mono">SKU</code>
+          <strong id="deleteModalName">Tên sản phẩm</strong>
+        </div>
+        <p class="delete-confirm-note">
+          Lưu ý: Nếu xóa nhầm, bạn có thể bấm nút <strong>Hoàn tác</strong> ở thanh tiêu đề (header) để khôi phục.
+        </p>
+        <div class="modal-footer">
+          <button class="btn btn-outline" data-close-modal="modalConfirmDelete" type="button">Hủy</button>
+          <button class="btn btn-danger-solid" id="btnConfirmDeleteProduct" type="button">Xóa sản phẩm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

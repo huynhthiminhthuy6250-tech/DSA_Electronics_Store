@@ -2,6 +2,8 @@
 #include <fstream>
 #include <iostream>
 #include <random>
+#include <sstream>
+#include <iomanip>
 #include <cstdio>
 namespace {
 
@@ -204,46 +206,79 @@ bool CsvStorage::loadOrders(const std::string& filepath, std::vector<Order>& out
     return true;
 }
 std::vector<Product> CsvStorage::generateMockProducts(size_t count) {
+    struct CategoryPool {
+        const char* category;
+        const char* skuPrefix;
+        std::vector<const char*> models;
+        long long minPrice;
+        long long maxPrice;
+    };
+
+    const std::vector<CategoryPool> pools = {
+        {"GPU", "GPU", {
+            "NVIDIA GeForce RTX 4060 8GB",
+            "NVIDIA GeForce RTX 4070 Super 12GB",
+            "NVIDIA GeForce RTX 4080 Super 16GB",
+            "AMD Radeon RX 7700 XT 12GB",
+            "AMD Radeon RX 7800 XT 16GB",
+            "ASUS ROG Strix RTX 4070 Ti 12GB"
+        }, 7500000, 35000000},
+        {"CPU", "CPU", {
+            "Intel Core i5-13400F 10C/16T",
+            "Intel Core i7-14700K 20C/28T",
+            "Intel Core i9-14900K 24C/32T",
+            "AMD Ryzen 5 7600X 6C/12T",
+            "AMD Ryzen 7 7800X3D 8C/16T",
+            "AMD Ryzen 9 7950X 16C/32T"
+        }, 4200000, 17500000},
+        {"RAM", "RAM", {
+            "Kingston Fury Beast DDR5 16GB 5600MHz",
+            "Kingston Fury Renegade DDR5 32GB 6000MHz",
+            "Corsair Vengeance RGB DDR5 32GB 6000MHz",
+            "Corsair Dominator Titanium DDR5 64GB 6400MHz",
+            "G.Skill Trident Z5 Neo DDR5 32GB 6000MHz"
+        }, 1600000, 6800000},
+        {"STORAGE", "STO", {
+            "Samsung 990 PRO NVMe 1TB Gen4",
+            "Samsung 990 PRO NVMe 2TB Gen4",
+            "Samsung 980 PRO NVMe 1TB Gen4",
+            "WD Black SN850X NVMe 1TB Gen4",
+            "Kingston KC3000 NVMe 2TB Gen4"
+        }, 2100000, 6200000},
+        {"PERIPHERAL", "PER", {
+            "Logitech G Pro X Superlight 2",
+            "Logitech G915 TKL Lightspeed",
+            "Corsair K70 RGB PRO Mechanical",
+            "Razer DeathAdder V3 Pro Wireless",
+            "ASUS ROG Swift 27\" 2K 180Hz"
+        }, 1800000, 11500000}
+    };
+
     std::vector<Product> products;
     products.reserve(count);
 
-    std::mt19937_64 rng(202612);
+    std::mt19937 rng(42);
+    std::uniform_int_distribution<int> stockDist(5, 150);
 
-    const std::vector<std::string> categories = {
-        "CPU", "GPU", "RAM", "Storage", "Peripheral", "Game"
-    };
-    const std::vector<std::string> prefixes = {
-        "AMD Ryzen 5", "AMD Ryzen 7", "Intel Core i5", "Intel Core i7",
-        "NVIDIA GeForce RTX 4060", "NVIDIA GeForce RTX 4070", "NVIDIA GeForce RTX 4080",
-        "Kingston Fury Beast DDR5", "Corsair Vengeance RGB",
-        "Samsung 990 PRO NVMe", "WD Black SN850X",
-        "Logitech G Pro X", "Keychron Q1 Pro",
-        "Cyberpunk 2077", "Elden Ring Shadow", "Black Myth Wukong"
-    };
-    const std::vector<std::string> variants = {
-        "Standard Edition", "OC Gaming 8GB", "OC Gaming 12GB", "Pro White",
-        "16GB 5600MHz", "32GB 6000MHz", "1TB Gen4", "2TB Gen4",
-        "Wireless Black", "Deluxe Key"
-    };
+    for (size_t i = 0; i < count; ++i) {
+        const auto& pool = pools[i % pools.size()];
+        const char* model = pool.models[(i / pools.size()) % pool.models.size()];
 
-    std::uniform_int_distribution<size_t> catDist(0, categories.size() - 1);
-    std::uniform_int_distribution<size_t> prefDist(0, prefixes.size() - 1);
-    std::uniform_int_distribution<size_t> varDist(0, variants.size() - 1);
-    std::uniform_int_distribution<long long> priceStepDist(5, 1000);
-    std::uniform_int_distribution<int> stockDist(5, 500);
+        // Lam tron gia theo buoc 50.000d cho thuc te
+        long long steps = (pool.maxPrice - pool.minPrice) / 50000;
+        std::uniform_int_distribution<long long> priceStepDist(0, steps);
+        long long price = pool.minPrice + priceStepDist(rng) * 50000;
 
-    for (size_t i = 1; i <= count; ++i) {
-        size_t catIdx = catDist(rng);
-        char skuBuf[32];
-        std::snprintf(skuBuf, sizeof(skuBuf), "%s-%06zu", categories[catIdx].substr(0, 3).c_str(), i);
+        std::ostringstream skuStream;
+        skuStream << pool.skuPrefix << "-" << std::setw(6) << std::setfill('0') << (i + 1);
 
         Product p;
-        p.sku = skuBuf;
-        p.name = prefixes[prefDist(rng)] + " " + variants[varDist(rng)] + " #" + std::to_string(i % 200);
-        p.category = categories[catIdx];
-        p.price = priceStepDist(rng) * 50000LL;
+        p.sku = skuStream.str();
+        p.category = pool.category;
+        p.name = std::string(model) + " #" + std::to_string(i + 1);
+        p.price = price;
         p.stock = stockDist(rng);
-        products.push_back(p);
+        products.push_back(std::move(p));
     }
     return products;
 }

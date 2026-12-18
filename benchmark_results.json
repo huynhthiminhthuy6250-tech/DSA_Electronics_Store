@@ -1,0 +1,69 @@
+{
+  "mode": "baseline_only",
+  "results": [
+    {
+      "dataset_size": 10000,
+      "operation": "sku_lookup",
+      "label": "Tra cuu SKU",
+      "queries": 1000,
+      "baseline_ms": 14.313,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 10000,
+      "operation": "price_range",
+      "label": "Loc khoang gia",
+      "queries": 200,
+      "baseline_ms": 69.284,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 10000,
+      "operation": "autocomplete",
+      "label": "Goi y tien to",
+      "queries": 200,
+      "baseline_ms": 4.880,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 10000,
+      "operation": "order_dispatch",
+      "label": "Xu ly don uu tien",
+      "queries": 1000,
+      "baseline_ms": 7.707,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 100000,
+      "operation": "sku_lookup",
+      "label": "Tra cuu SKU",
+      "queries": 1000,
+      "baseline_ms": 202.776,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 100000,
+      "operation": "price_range",
+      "label": "Loc khoang gia",
+      "queries": 200,
+      "baseline_ms": 755.895,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 100000,
+      "operation": "autocomplete",
+      "label": "Goi y tien to",
+      "queries": 200,
+      "baseline_ms": 126.159,
+      "dsa_ms": null
+    },
+    {
+      "dataset_size": 100000,
+      "operation": "order_dispatch",
+      "label": "Xu ly don uu tien",
+      "queries": 1000,
+      "baseline_ms": 90.069,
+      "dsa_ms": null
+    }
+  ]
+}

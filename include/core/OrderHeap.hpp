@@ -34,6 +34,20 @@ private:
     std::vector<Order> heap_;
 
     // Lưu bảng ánh xạ đơn giản (hoặc tự cài đặt hash map nhỏ orderId -> index)
+    struct IndexEntry {
+        std::string orderId;
+        size_t heapIndex = 0;
+        int state = 0; // 0: Trống (EMPTY), 1: Đang chứa (OCCUPIED), 2: Đã xóa (DELETED)
+    };
+
+    std::vector<IndexEntry> indexTable_;
+    size_t mapActiveCount_ = 0;
+    size_t mapUsedSlots_ = 0;
+
+    size_t hashKey(const std::string& key) const;
+    void rehashIndexTable(size_t newCapacity);
+    void setIndexMap(const std::string& orderId, size_t heapIdx);
+    void removeIndexMap(const std::string& orderId);
     // Lưu ý: tuyệt đối không dùng std::unordered_map hay std::priority_queue
     int findIndex(const std::string& orderId) const;
 

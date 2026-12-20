@@ -33,4 +33,6 @@ public:
 private:
     std::vector<UndoRecord> data_;
     size_t maxCapacity_;
+    size_t start_ = 0;
+    size_t count_ = 0;
 };

@@ -1,4 +1,4 @@
-#include "Trie.hpp"
+#include "core/Trie.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -29,11 +29,16 @@ void Trie::insert(const std::string& name, const std::string& sku) {
         cur = cur->children[idx];
         path.push_back(cur);
     }
-    auto it = std::lower_bound(cur->skus.begin(), cur->skus.end(), sku);
-    if (it != cur->skus.end() && *it == sku) {
+    size_t l = 0, r = cur->skus.size();
+    while (l < r) {
+        size_t mid = l + (r - l) / 2;
+        if (cur->skus[mid] < sku) l = mid + 1;
+        else r = mid;
+    }
+    if (l < cur->skus.size() && cur->skus[l] == sku) {
         return;
     }
-    cur->skus.insert(it, sku);
+    cur->skus.insert(cur->skus.begin() + (ptrdiff_t)l, sku);
     for (size_t i = 0; i < path.size(); i++) {
         path[i]->passCount++;
     }
@@ -53,11 +58,16 @@ bool Trie::remove(const std::string& name, const std::string& sku) {
         cur = cur->children[idx];
         path.push_back(cur);
     }
-    auto it = std::lower_bound(cur->skus.begin(), cur->skus.end(), sku);
-    if (it == cur->skus.end() || *it != sku) {
+    size_t l = 0, r = cur->skus.size();
+    while (l < r) {
+        size_t mid = l + (r - l) / 2;
+        if (cur->skus[mid] < sku) l = mid + 1;
+        else r = mid;
+    }
+    if (l == cur->skus.size() || cur->skus[l] != sku) {
         return false;
     }
-    cur->skus.erase(it);
+    cur->skus.erase(cur->skus.begin() + (ptrdiff_t)l);
     for (size_t i = 0; i < path.size(); i++) {
         path[i]->passCount--;
     }

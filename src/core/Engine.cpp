@@ -208,6 +208,7 @@ bool Engine::undoLastProductAction(std::string& outMessage) {
         case ActionType::ADD_PRODUCT: {
             // Hoàn tác lệnh Thêm = Xóa sản phẩm đó (chặn nếu đã có đơn PENDING)
             if (!removeProduct(rec.targetSku, false)) {
+                undoStack_.push(rec);
                 outMessage = "Khong the hoan tac them san pham vi da phat sinh don hang PENDING.";
                 return false;
             }
@@ -216,6 +217,7 @@ bool Engine::undoLastProductAction(std::string& outMessage) {
         }
         case ActionType::UPDATE_PRICE: {
             if (!updateProductPrice(rec.targetSku, rec.previousState.price, false)) {
+                undoStack_.push(rec);
                 outMessage = "Khong the hoan tac gia cho san pham (" + rec.targetSku + ").";
                 return false;
             }

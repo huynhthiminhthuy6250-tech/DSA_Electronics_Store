@@ -201,11 +201,17 @@ std::vector<Order> OrderHeap::getAll() const {
 }
 
 size_t OrderHeap::hashKey(const std::string& key) const {
-    size_t hash = 0;
+    unsigned long long h = 14695981039346656037ULL;
     for (size_t i = 0; i < key.size(); i++) {
-        hash = hash * 31 + static_cast<unsigned char>(key[i]);
+        h ^= static_cast<unsigned char>(key[i]);
+        h *= 1099511628211ULL;
     }
-    return hash;
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return static_cast<size_t>(h);
 }
 
 void OrderHeap::rehashIndexTable(size_t newCapacity) {

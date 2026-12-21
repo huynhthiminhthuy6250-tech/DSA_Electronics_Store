@@ -22,7 +22,7 @@ struct UndoRecord {
 
 class UndoStack {
 public:
-    explicit UndoStack(size_t maxCapacity = 100);
+    explicit UndoStack(size_t maxCapacity = 50);
 
     void push(const UndoRecord& record);
     bool pop(UndoRecord& outRecord);
@@ -33,4 +33,6 @@ public:
 private:
     std::vector<UndoRecord> data_;
     size_t maxCapacity_;
+    size_t start_ = 0;
+    size_t count_ = 0;
 };

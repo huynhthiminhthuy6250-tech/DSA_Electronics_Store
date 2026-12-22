@@ -1029,7 +1029,7 @@
     const datasets = [
       {
         label: 'Baseline Avg (ms)',
-        data: rows.map((r) => (typeof r.baseAvg === 'number' && Number.isFinite(r.baseAvg) ? r.baseAvg : 0)),
+        data: rows.map((r) => (typeof r.baseAvg === 'number' && Number.isFinite(r.baseAvg) && r.baseAvg > 0 ? r.baseAvg : null)),
         backgroundColor: 'rgba(100, 116, 139, 0.78)',
         borderRadius: 6,
         borderSkipped: false,
@@ -1039,7 +1039,7 @@
     if (hasDsa) {
       datasets.push({
         label: 'DSA Core Avg (ms)',
-        data: rows.map((r) => (typeof r.dsaAvg === 'number' && Number.isFinite(r.dsaAvg) ? r.dsaAvg : 0)),
+        data: rows.map((r) => (typeof r.dsaAvg === 'number' && Number.isFinite(r.dsaAvg) && r.dsaAvg > 0 ? r.dsaAvg : null)),
         backgroundColor: 'rgba(37, 99, 235, 0.88)',
         borderRadius: 6,
         borderSkipped: false,
@@ -1066,10 +1066,19 @@
             grid: { display: false },
           },
           y: {
-            beginAtZero: true,
-            ticks: { color: textColor },
+            type: 'logarithmic',
+            ticks: {
+              color: textColor,
+              callback: (val) => {
+                const num = Number(val);
+                if (!Number.isFinite(num) || num <= 0) return '';
+                if (num >= 1) return String(num);
+                if (num >= 0.01) return num.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+                return num.toFixed(5).replace(/0+$/, '').replace(/\.$/, '');
+              },
+            },
             grid: { color: gridColor },
-            title: { display: true, text: 'Thời gian trung bình (ms)', color: textColor },
+            title: { display: true, text: 'Thời gian trung bình (ms — thang log)', color: textColor },
           },
         },
       },
@@ -1105,8 +1114,9 @@
           `Peak RSS ở mốc 100k đạt <strong>${data.peak_rss_mb_100k.toFixed(2)} MB</strong>${trieMem}.`;
       }
 
-      const rows10k = results.filter((r) => r.datasetSize === 10000);
-      const rows100k = results.filter((r) => r.datasetSize === 100000);
+      const BULK_OPS = new Set(['bulk_load_products', 'bulk_load_orders']);
+      const rows10k = results.filter((r) => r.datasetSize === 10000 && !BULK_OPS.has(r.operation));
+      const rows100k = results.filter((r) => r.datasetSize === 100000 && !BULK_OPS.has(r.operation));
 
       chart10kInstance = renderBenchmarkChart('chart10k', chart10kInstance, rows10k);
       chart100kInstance = renderBenchmarkChart('chart100k', chart100kInstance, rows100k);

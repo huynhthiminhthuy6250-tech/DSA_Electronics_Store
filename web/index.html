@@ -300,7 +300,7 @@
         <!-- Thẻ nhận xét độ tăng trưởng O(n) -->
         <div class="insight-cards-grid">
           <div class="insight-card">
-            <h3>Nhận xét độ tăng trưởng $O(n)$ của Baseline</h3>
+            <h3>Nhận xét độ tăng trưởng O(N) của Baseline</h3>
             <p id="benchmarkGrowthInsight">
               Khi quy mô dữ liệu tăng gấp 10 lần (từ 10.000 lên 100.000 bản ghi), thời gian thực thi của Baseline tuyến tính tăng xấp xỉ <strong>10×</strong> ở cả 4 thao tác do phải duyệt tuần tự toàn bộ mảng.
             </p>
@@ -308,20 +308,20 @@
           <div class="insight-card insight-card-accent">
             <h3>Lợi thế kiến trúc DSA Core</h3>
             <p>
-              Nhờ <code>HashTable</code> ($O(1)$), <code>PriceIndex</code> ($O(\log N + k)$), <code>Trie</code> ($O(L + k)$) và <code>OrderHeap</code> ($O(\log M)$), tốc độ truy vấn gần như giữ ổn định khi dữ liệu phình to.
+              Nhờ <code>HashTable</code> (O(1)), <code>PriceIndex</code> (O(log N + k)), <code>Trie</code> (O(L + k)) và <code>OrderHeap</code> (O(log M)), tốc độ truy vấn gần như giữ ổn định khi dữ liệu phình to (đánh đổi chi phí nạp ban đầu <code>bulkLoad</code> và bộ nhớ <code>Trie</code>).
             </p>
           </div>
         </div>
 
         <div class="charts-grid mt-16">
           <div class="chart-card">
-            <h3>Mốc 10.000 bản ghi (ms)</h3>
+            <h3>Mốc 10.000 bản ghi — Truy vấn &amp; Cập nhật (ms, thang log)</h3>
             <div class="chart-box">
               <canvas id="chart10k"></canvas>
             </div>
           </div>
           <div class="chart-card">
-            <h3>Mốc 100.000 bản ghi (ms)</h3>
+            <h3>Mốc 100.000 bản ghi — Truy vấn &amp; Cập nhật (ms, thang log)</h3>
             <div class="chart-box">
               <canvas id="chart100k"></canvas>
             </div>

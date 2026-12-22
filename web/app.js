@@ -4,8 +4,10 @@
   let chart10kInstance = null;
   let chart100kInstance = null;
   let prefixDebounceTimer = null;
+  let toastHideTimer = null;
   let currentProducts = [];
   let currentViewMode = 'grid'; // 'grid' | 'table'
+  let activeProductView = { type: 'all' };
   let editingProduct = null;
   let deletingProduct = null;
 
@@ -27,12 +29,85 @@
       .replace(/'/g, '&#39;');
   }
 
+  const VI_MESSAGE_MAP = {
+    'Khoang gia khong hop le (yeu cau 0 < minPrice <= maxPrice).': 'Khoảng giá không hợp lệ (yêu cầu 0 < giá từ ≤ giá đến).',
+    'Khong tim thay san pham voi SKU nay.': 'Không tìm thấy sản phẩm với mã SKU này.',
+    'Du lieu san pham khong hop le (SKU, ten, gia > 0, ton kho >= 0).': 'Dữ liệu sản phẩm không hợp lệ (SKU, tên, giá > 0, tồn kho ≥ 0).',
+    'Khong the them san pham (SKU da ton tai hoac du lieu loi).': 'Không thể thêm sản phẩm (mã SKU đã tồn tại hoặc dữ liệu lỗi).',
+    'Da them san pham thanh cong.': 'Đã thêm sản phẩm thành công.',
+    'Gia moi phai lon hon 0.': 'Giá mới phải lớn hơn 0.',
+    'Khong tim thay SKU de cap nhat gia.': 'Không tìm thấy mã SKU để cập nhật giá.',
+    'Da cap nhat gia san pham.': 'Đã cập nhật giá sản phẩm.',
+    'Thieu gia tri thay doi ton kho (delta).': 'Thiếu giá trị thay đổi tồn kho (delta).',
+    'Khong tim thay SKU hoac ton kho sau cap nhat bi am.': 'Không tìm thấy mã SKU hoặc tồn kho sau cập nhật bị âm.',
+    'Da cap nhat ton kho.': 'Đã cập nhật tồn kho.',
+    'Khong tim thay SKU de xoa.': 'Không tìm thấy mã SKU để xóa.',
+    'Khong the xoa san pham vi dang co don hang PENDING tham chieu toi SKU nay.': 'Không thể xóa sản phẩm vì đang có đơn hàng đang chờ (PENDING) tham chiếu tới mã SKU này.',
+    'Xoa san pham that bai.': 'Xóa sản phẩm thất bại.',
+    'Da xoa san pham.': 'Đã xóa sản phẩm.',
+    'Thong tin don hang khong hop le (ma don, SKU, so luong > 0, uu tien 1..3).': 'Thông tin đơn hàng không hợp lệ (mã đơn, SKU, số lượng > 0, ưu tiên 1–3).',
+    'Ma don hang da ton tai.': 'Mã đơn hàng đã tồn tại.',
+    'Tao don hang that bai.': 'Tạo đơn hàng thất bại.',
+    'Da tao don hang moi.': 'Đã tạo đơn hàng mới.',
+    'Khong con don hang PENDING nao trong hang doi.': 'Không còn đơn hàng đang chờ (PENDING) nào trong hàng đợi.',
+    'Da xu ly don uu tien cao nhat.': 'Đã xử lý đơn ưu tiên cao nhất.',
+    'Khong tim thay don hang.': 'Không tìm thấy đơn hàng.',
+    'Da huy don hang.': 'Đã hủy đơn hàng.',
+    'Muc uu tien phai nam trong khoang 1..3.': 'Mức ưu tiên phải nằm trong khoảng 1–3.',
+    'Da cap nhat muc uu tien don hang.': 'Đã cập nhật mức ưu tiên đơn hàng.',
+    'Khong co thao tac kho nao de hoan tac.': 'Không có thao tác kho nào để hoàn tác.',
+    'Khong co thao tac nao de hoan tac.': 'Không có thao tác nào để hoàn tác.',
+    'Khong the hoan tac them san pham vi da phat sinh don hang PENDING.': 'Không thể hoàn tác thêm sản phẩm vì đã phát sinh đơn hàng đang chờ (PENDING).',
+    'Khong tim thay san pham de hoan tac ton kho.': 'Không tìm thấy sản phẩm để hoàn tác tồn kho.',
+    'Luu file CSV that bai.': 'Lưu file CSV thất bại.',
+    'Da luu kho hang va don hang ra file CSV.': 'Đã lưu kho hàng và đơn hàng ra file CSV.',
+    'Khong tim thay file benchmark_results.json.': 'Không tìm thấy file benchmark_results.json.',
+  };
+
+  const VI_MESSAGE_PATTERNS = [
+    [/^Khong du ton kho \(ton kho hien tai:\s*(-?\d+),\s*yeu cau:\s*(-?\d+)\)\.?$/, (_, stock, qty) => `Không đủ tồn kho (tồn kho hiện tại: ${stock}, yêu cầu: ${qty}).`],
+    [/^Don hang da duoc xu ly hoac da huy \(([^)]+)\)\.?$/, (_, status) => {
+      const statusVi = status === 'PROCESSED' ? 'Đã xử lý' : (status === 'CANCELLED' ? 'Đã hủy' : status);
+      return `Đơn hàng đã được xử lý hoặc đã hủy (${statusVi}).`;
+    }],
+    [/^Da hoan tac: Xoa san pham vua them \((.+)\)\.?$/, (_, sku) => `Đã hoàn tác: Xóa sản phẩm vừa thêm (${sku}).`],
+    [/^Khong the hoan tac gia cho san pham \((.+)\)\.?$/, (_, sku) => `Không thể hoàn tác giá cho sản phẩm (${sku}).`],
+    [/^Da hoan tac: Khoi phuc gia cu cho (.+)\.?$/, (_, sku) => `Đã hoàn tác: Khôi phục giá cũ cho ${sku.replace(/\.$/, '')}.`],
+    [/^Khong the hoan tac ton kho cho (.+)\.?$/, (_, sku) => `Không thể hoàn tác tồn kho cho ${sku.replace(/\.$/, '')}.`],
+    [/^Da hoan tac: Khoi phuc ton kho cu cho (.+)\.?$/, (_, sku) => `Đã hoàn tác: Khôi phục tồn kho cũ cho ${sku.replace(/\.$/, '')}.`],
+    [/^Khong the hoan tac xoa san pham \((.+)\)\.?$/, (_, sku) => `Không thể hoàn tác xóa sản phẩm (${sku}).`],
+    [/^Da hoan tac: Khoi phuc san pham da xoa \((.+)\)\.?$/, (_, sku) => `Đã hoàn tác: Khôi phục sản phẩm đã xóa (${sku}).`],
+    [/^Them san pham (.+) \(stub\)$/, (_, sku) => `Đã thêm sản phẩm ${sku} (stub)`],
+    [/^Doi gia (.+) \(stub\)$/, (_, sku) => `Đã đổi giá ${sku} (stub)`],
+    [/^Doi ton kho (.+) \(stub\)$/, (_, sku) => `Đã đổi tồn kho ${sku} (stub)`],
+    [/^Xoa san pham (.+) \(stub\)$/, (_, sku) => `Đã xóa sản phẩm ${sku} (stub)`],
+  ];
+
+  function formatVietnameseMessage(rawMsg) {
+    const text = String(rawMsg ?? '').trim();
+    if (!text) return '';
+    if (Object.prototype.hasOwnProperty.call(VI_MESSAGE_MAP, text)) {
+      return VI_MESSAGE_MAP[text];
+    }
+    for (const [regex, formatter] of VI_MESSAGE_PATTERNS) {
+      const match = text.match(regex);
+      if (match) return formatter(...match);
+    }
+    return text;
+  }
+
   function showToast(message, type = 'info') {
     const banner = $('toastBanner');
-    banner.textContent = message;
+    banner.textContent = formatVietnameseMessage(message);
     banner.className = 'toast';
     if (type === 'error') banner.classList.add('toast-error');
     else if (type === 'success') banner.classList.add('toast-success');
+
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => {
+      banner.classList.add('hidden');
+      toastHideTimer = null;
+    }, type === 'error' ? 6000 : 4500);
   }
 
   // --- SVG minh hoa anh xa truc tiep va duy nhat theo product.category ---
@@ -188,7 +263,7 @@
     const data = await res.json();
     if (data.meta) updateInspector(data.meta);
     if (!res.ok || data.ok === false) {
-      throw new Error(data.message || `Lỗi HTTP ${res.status}`);
+      throw new Error(data.message || data.error || `Lỗi HTTP ${res.status}`);
     }
     return data;
   }
@@ -343,6 +418,7 @@
   async function loadAllProducts() {
     try {
       const data = await apiFetch('/api/products');
+      activeProductView = { type: 'all' };
       renderProducts(data.products || [], true);
     } catch (err) {
       showToast(err.message, 'error');
@@ -357,6 +433,7 @@
     }
     try {
       const data = await apiFetch(`/api/products/${encodeURIComponent(cleanSku)}`);
+      activeProductView = { type: 'sku', sku: cleanSku };
       renderProducts(data.product ? [data.product] : [], false);
       $('searchDropdown').classList.add('hidden');
       showToast(`Đã tra cứu SKU ${cleanSku} qua HashTable.`, 'success');
@@ -378,6 +455,7 @@
     if (maxP !== '') params.set('maxPrice', maxP);
     try {
       const data = await apiFetch(`/api/products?${params.toString()}`);
+      activeProductView = { type: 'price', minP, maxP };
       renderProducts(data.products || [], false);
       showToast(`Lọc khoảng giá trả về ${(data.products || []).length} sản phẩm.`, 'success');
     } catch (err) {
@@ -396,6 +474,7 @@
     try {
       const data = await apiFetch(`/api/products?prefix=${encodeURIComponent(prefix)}&limit=8`);
       const items = data.products || [];
+      activeProductView = { type: 'prefix', prefix };
       renderProducts(items, false);
 
       if (!items.length) {
@@ -422,6 +501,41 @@
       dropdown.classList.remove('hidden');
     } catch (err) {
       showToast(err.message, 'error');
+    }
+  }
+
+  async function refreshActiveProductView() {
+    try {
+      if (activeProductView.type === 'sku') {
+        const res = await fetch(`/api/products/${encodeURIComponent(activeProductView.sku)}`);
+        const data = await res.json();
+        if (res.ok && data.product) {
+          renderProducts([data.product], false);
+        }
+      } else if (activeProductView.type === 'price') {
+        const params = new URLSearchParams();
+        if (activeProductView.minP !== '') params.set('minPrice', activeProductView.minP);
+        if (activeProductView.maxP !== '') params.set('maxPrice', activeProductView.maxP);
+        const res = await fetch(`/api/products?${params.toString()}`);
+        const data = await res.json();
+        if (res.ok) renderProducts(data.products || [], false);
+      } else if (activeProductView.type === 'prefix') {
+        const res = await fetch(`/api/products?prefix=${encodeURIComponent(activeProductView.prefix)}&limit=8`);
+        const data = await res.json();
+        if (res.ok) renderProducts(data.products || [], false);
+      } else {
+        const res = await fetch('/api/products');
+        const data = await res.json();
+        if (res.ok) renderProducts(data.products || [], true);
+        return;
+      }
+
+      // Dong bo KPI tong san pham / tong ton kho ma khong ghi de thong bao hay Inspector
+      const allRes = await fetch('/api/products');
+      const allData = await allRes.json();
+      if (allRes.ok) updateProductKpis(allData.products || []);
+    } catch (_) {
+      // Bo qua loi refresh ngam de khong anh huong toast thanh cong cua thao tac don hang
     }
   }
 
@@ -611,6 +725,8 @@
         showToast(data.message || `Đã xóa sản phẩm ${targetSku}.`, 'success');
         loadAllProducts();
       } catch (err) {
+        closeModal('modalConfirmDelete');
+        deletingProduct = null;
         showToast(err.message, 'error');
       }
     });
@@ -622,7 +738,8 @@
     $('btnUndo').addEventListener('click', async () => {
       try {
         const data = await apiFetch('/api/undo', { method: 'POST' });
-        showToast(`Hoàn tác: ${data.message}`, 'success');
+        const msg = formatVietnameseMessage(data.message);
+        showToast(msg.startsWith('Đã hoàn tác') ? msg : `Hoàn tác: ${msg}`, 'success');
         loadAllProducts();
       } catch (err) {
         showToast(err.message, 'error');
@@ -793,6 +910,7 @@
         showToast(data.message || 'Đã tạo đơn hàng mới.', 'success');
         closeModal('modalCreateOrder');
         loadOrders();
+        refreshActiveProductView();
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -821,6 +939,7 @@
           const data = await apiFetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'PUT' });
           showToast(data.message, 'success');
           loadOrders();
+          refreshActiveProductView();
         } else if (action === 'upgrade') {
           const nextPriority = Number(btn.dataset.next);
           const data = await apiFetch(`/api/orders/${encodeURIComponent(orderId)}/priority`, {
@@ -838,11 +957,63 @@
 
   // --- TAB 2: BENCHMARK ---
   const OPERATION_LABELS_VI = {
-    sku_lookup: 'Tra cứu SKU',
-    price_range: 'Lọc khoảng giá',
-    autocomplete: 'Gợi ý tiền tố',
-    order_dispatch: 'Xử lý đơn ưu tiên',
+    bulk_load_products: 'Nạp sản phẩm (bulkLoad)',
+    bulk_load_orders: 'Nạp đơn (Floyd Heapify)',
+    sku_lookup: 'MC1: Tra cứu SKU',
+    price_range: 'MC2: Lọc khoảng giá',
+    price_range_wide: 'MC2 (rộng): Lọc giá',
+    price_range_narrow: 'MC2 (hẹp): Lọc giá',
+    autocomplete: 'R3: Gợi ý tiền tố',
+    order_dispatch: 'R4: Xử lý đơn ưu tiên',
+    order_push: 'R4: push (từ rỗng)',
+    order_pop_max: 'R4: popMax (xử lý đơn)',
+    order_cancel: 'R4: cancelOrder',
+    order_update_prio: 'R4: updatePriority',
+    add_product: 'MC1/2: addProduct',
+    update_price: 'MC1/2: updatePrice',
+    undo_stack_pure: 'R5: UndoStack thuần',
+    engine_undo: 'R5: Engine::undo',
   };
+
+  function formatMs(val) {
+    return typeof val === 'number' && Number.isFinite(val) ? val.toFixed(6) : '—';
+  }
+
+  function normalizeBenchmarkRow(r) {
+    const datasetSize = Number(r.dataset_size) || 0;
+    const ops = typeof r.ops === 'number'
+      ? r.ops
+      : (typeof r.queries === 'number' ? r.queries : 0);
+    const avgK = typeof r.avg_k === 'number' && Number.isFinite(r.avg_k) ? r.avg_k : null;
+    const baseAvg = typeof r.baseline_avg_ms === 'number' && Number.isFinite(r.baseline_avg_ms)
+      ? r.baseline_avg_ms
+      : (typeof r.baseline_ms === 'number' && Number.isFinite(r.baseline_ms) ? r.baseline_ms : null);
+    const baseWorst = typeof r.baseline_worst_ms === 'number' && Number.isFinite(r.baseline_worst_ms)
+      ? r.baseline_worst_ms
+      : null;
+    const dsaAvg = typeof r.dsa_avg_ms === 'number' && Number.isFinite(r.dsa_avg_ms)
+      ? r.dsa_avg_ms
+      : (typeof r.dsa_ms === 'number' && Number.isFinite(r.dsa_ms) ? r.dsa_ms : null);
+    const dsaWorst = typeof r.dsa_worst_ms === 'number' && Number.isFinite(r.dsa_worst_ms)
+      ? r.dsa_worst_ms
+      : null;
+    const ratio = typeof r.speedup === 'number' && Number.isFinite(r.speedup)
+      ? r.speedup
+      : (baseAvg !== null && dsaAvg !== null && dsaAvg > 0 ? baseAvg / dsaAvg : null);
+
+    return {
+      datasetSize,
+      operation: r.operation || '',
+      label: OPERATION_LABELS_VI[r.operation] || r.label || r.operation || '—',
+      ops,
+      avgK,
+      baseAvg,
+      baseWorst,
+      dsaAvg,
+      dsaWorst,
+      ratio,
+    };
+  }
 
   function renderBenchmarkChart(canvasId, prevInstance, rows) {
     const ctx = $(canvasId).getContext('2d');
@@ -852,25 +1023,25 @@
     const textColor = isDark ? '#CBD5E1' : '#334155';
     const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.07)';
 
-    const labels = rows.map((r) => OPERATION_LABELS_VI[r.operation] || r.label || r.operation);
-    const hasDsa = rows.some((r) => typeof r.dsa_ms === 'number');
+    const labels = rows.map((r) => r.label);
+    const hasDsa = rows.some((r) => typeof r.dsaAvg === 'number' && Number.isFinite(r.dsaAvg));
 
     const datasets = [
       {
-        label: 'Baseline thực đo (ms)',
-        data: rows.map((r) => r.baseline_ms),
+        label: 'Baseline Avg (ms)',
+        data: rows.map((r) => (typeof r.baseAvg === 'number' && Number.isFinite(r.baseAvg) ? r.baseAvg : 0)),
         backgroundColor: 'rgba(100, 116, 139, 0.78)',
-        borderRadius: 8,
+        borderRadius: 6,
         borderSkipped: false,
       },
     ];
 
     if (hasDsa) {
       datasets.push({
-        label: 'DSA Core thực đo (ms)',
-        data: rows.map((r) => r.dsa_ms),
+        label: 'DSA Core Avg (ms)',
+        data: rows.map((r) => (typeof r.dsaAvg === 'number' && Number.isFinite(r.dsaAvg) ? r.dsaAvg : 0)),
         backgroundColor: 'rgba(37, 99, 235, 0.88)',
-        borderRadius: 8,
+        borderRadius: 6,
         borderSkipped: false,
       });
     }
@@ -883,14 +1054,22 @@
         maintainAspectRatio: false,
         plugins: {
           legend: { labels: { color: textColor, font: { family: 'Plus Jakarta Sans', weight: '600' } } },
+          tooltip: {
+            callbacks: {
+              label: (context) => `${context.dataset.label}: ${formatMs(context.parsed.y)} ms`,
+            },
+          },
         },
         scales: {
-          x: { ticks: { color: textColor }, grid: { display: false } },
+          x: {
+            ticks: { color: textColor, maxRotation: 40, minRotation: 20, font: { size: 10 } },
+            grid: { display: false },
+          },
           y: {
             beginAtZero: true,
             ticks: { color: textColor },
             grid: { color: gridColor },
-            title: { display: true, text: 'Thời gian (ms)', color: textColor },
+            title: { display: true, text: 'Thời gian trung bình (ms)', color: textColor },
           },
         },
       },
@@ -902,9 +1081,12 @@
       const res = await fetch('/api/benchmark');
       if (!res.ok) throw new Error('Không thể tải dữ liệu benchmark_results.json');
       const data = await res.json();
-      const results = data.results || [];
+      const rawResults = Array.isArray(data.results_median)
+        ? data.results_median
+        : (Array.isArray(data.results) ? data.results : []);
+      const results = rawResults.map(normalizeBenchmarkRow);
 
-      const anyDsaMissing = results.some((r) => r.dsa_ms === null || r.dsa_ms === undefined);
+      const anyDsaMissing = results.some((r) => r.dsaAvg === null);
       const notice = $('benchmarkModeNotice');
       if (anyDsaMissing || data.mode === 'baseline_only') {
         notice.textContent = 'Ghi chú: Chờ tích hợp DSA Core để đo đối chứng — hiện tại chỉ hiển thị số liệu Baseline thực đo.';
@@ -913,30 +1095,43 @@
         notice.classList.add('hidden');
       }
 
-      const rows10k = results.filter((r) => r.dataset_size === 10000);
-      const rows100k = results.filter((r) => r.dataset_size === 100000);
+      const insightEl = $('benchmarkGrowthInsight');
+      if (insightEl && typeof data.peak_rss_mb_100k === 'number') {
+        const trieMem = data.trie_memory_100k && typeof data.trie_memory_100k.total_estimated_mb === 'number'
+          ? ` (trong đó riêng Trie ước tính <strong>${data.trie_memory_100k.total_estimated_mb.toFixed(2)} MB</strong> / ${new Intl.NumberFormat('vi-VN').format(data.trie_memory_100k.unique_nodes || 0)} nút)`
+          : '';
+        insightEl.innerHTML =
+          'Khi quy mô dữ liệu tăng gấp 10 lần (10.000 → 100.000 bản ghi), thời gian Baseline tuyến tính tăng xấp xỉ <strong>10×</strong>. ' +
+          `Peak RSS ở mốc 100k đạt <strong>${data.peak_rss_mb_100k.toFixed(2)} MB</strong>${trieMem}.`;
+      }
+
+      const rows10k = results.filter((r) => r.datasetSize === 10000);
+      const rows100k = results.filter((r) => r.datasetSize === 100000);
 
       chart10kInstance = renderBenchmarkChart('chart10k', chart10kInstance, rows10k);
       chart100kInstance = renderBenchmarkChart('chart100k', chart100kInstance, rows100k);
 
       const tbody = $('benchmarkTableBody');
       if (!results.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Không có dữ liệu benchmark.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">Không có dữ liệu benchmark.</td></tr>';
         return;
       }
 
       tbody.innerHTML = results
         .map((r) => {
-          const hasDsa = typeof r.dsa_ms === 'number' && r.dsa_ms > 0;
-          const speedup = hasDsa ? `${(r.baseline_ms / r.dsa_ms).toFixed(2)}×` : '—';
+          const avgKText = r.avgK !== null ? r.avgK.toFixed(2) : '—';
+          const ratioText = r.ratio !== null ? `${r.ratio.toFixed(2)}×` : '—';
           return `
             <tr>
-              <td><strong>${new Intl.NumberFormat('vi-VN').format(r.dataset_size)}</strong> bản ghi</td>
-              <td>${escapeHtml(OPERATION_LABELS_VI[r.operation] || r.label || r.operation)}</td>
-              <td class="text-right mono">${new Intl.NumberFormat('vi-VN').format(r.queries)}</td>
-              <td class="text-right mono">${Number(r.baseline_ms).toFixed(3)}</td>
-              <td class="text-right mono">${typeof r.dsa_ms === 'number' ? Number(r.dsa_ms).toFixed(3) : '<span class="badge badge-warning">Chờ đối chứng</span>'}</td>
-              <td class="text-right mono"><strong>${speedup}</strong></td>
+              <td><strong>${new Intl.NumberFormat('vi-VN').format(r.datasetSize)}</strong> bản ghi</td>
+              <td>${escapeHtml(r.label)}</td>
+              <td class="text-right mono">${new Intl.NumberFormat('vi-VN').format(r.ops)}</td>
+              <td class="text-right mono">${avgKText}</td>
+              <td class="text-right mono">${formatMs(r.baseAvg)}</td>
+              <td class="text-right mono">${formatMs(r.baseWorst)}</td>
+              <td class="text-right mono">${r.dsaAvg !== null ? formatMs(r.dsaAvg) : '<span class="badge badge-warning">Chờ đối chứng</span>'}</td>
+              <td class="text-right mono">${formatMs(r.dsaWorst)}</td>
+              <td class="text-right mono"><strong>${ratioText}</strong></td>
             </tr>
           `;
         })
@@ -953,6 +1148,13 @@
     bindInventoryEvents();
     bindOrderEvents();
     $('btnReloadBenchmark').addEventListener('click', loadBenchmark);
+    $('toastBanner').addEventListener('click', () => {
+      if (toastHideTimer) {
+        clearTimeout(toastHideTimer);
+        toastHideTimer = null;
+      }
+      $('toastBanner').classList.add('hidden');
+    });
 
     loadAllProducts();
     loadOrders();

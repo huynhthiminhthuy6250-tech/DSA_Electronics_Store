@@ -89,6 +89,9 @@ bool Engine::removeProduct(const std::string& sku, bool recordUndo) {
 }
 
 std::vector<Product> Engine::filterByPriceRange(long long minPrice, long long maxPrice) const {
+    if (minPrice <= 0 || maxPrice <= 0 || minPrice > maxPrice) {
+        return {};
+    }
     std::vector<Product> res;
     for (const auto& p : gProducts) {
         if (p.price >= minPrice && p.price <= maxPrice) res.push_back(p);
@@ -380,6 +383,29 @@ bool fileExists(const std::string& path) {
     return ifs.good();
 }
 
+bool parseStrictLongLong(const std::string& raw, long long& out) {
+    if (raw.empty()) return false;
+    try {
+        size_t idx = 0;
+        long long parsed = std::stoll(raw, &idx);
+        if (idx != raw.size()) return false;
+        out = parsed;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool hasPendingOrderForSku(const Engine& engine, const std::string& sku) {
+    const std::vector<Order> orders = engine.exportAllOrders();
+    for (const auto& o : orders) {
+        if (o.sku == sku && o.status == OrderStatus::PENDING) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 int main() {
@@ -436,17 +462,17 @@ int main() {
         }
 
         if (req.has_param("minPrice") || req.has_param("maxPrice")) {
-            long long minP = 0;
+            long long minP = 1;
             long long maxP = 9000000000000000000LL;
-            try {
-                if (req.has_param("minPrice") && !req.get_param_value("minPrice").empty()) {
-                    minP = std::stoll(req.get_param_value("minPrice"));
-                }
-                if (req.has_param("maxPrice") && !req.get_param_value("maxPrice").empty()) {
-                    maxP = std::stoll(req.get_param_value("maxPrice"));
-                }
-            } catch (...) {
-                sendJson(res, 400, "{\"ok\":false,\"message\":\"Khoang gia khong hop le.\"}");
+            bool validParams = true;
+            if (req.has_param("minPrice") && !req.get_param_value("minPrice").empty()) {
+                validParams = parseStrictLongLong(req.get_param_value("minPrice"), minP);
+            }
+            if (validParams && req.has_param("maxPrice") && !req.get_param_value("maxPrice").empty()) {
+                validParams = parseStrictLongLong(req.get_param_value("maxPrice"), maxP);
+            }
+            if (!validParams || minP <= 0 || maxP <= 0 || minP > maxP) {
+                sendJson(res, 400, "{\"ok\":false,\"message\":\"Khoang gia khong hop le (yeu cau 0 < minPrice <= maxPrice).\"}");
                 return;
             }
 
@@ -569,7 +595,13 @@ int main() {
 
         std::string meta = buildMetaJson("Engine::removeProduct", "HashTable / PriceIndex / Trie / UndoStack", "O(log N + L)", elapsedMilliseconds(t0, t1));
         if (!ok) {
-            sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong tim thay SKU de xoa.\",\"meta\":" + meta + "}");
+            if (engine.getProductBySku(sku) == nullptr) {
+                sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong tim thay SKU de xoa.\",\"meta\":" + meta + "}");
+            } else if (hasPendingOrderForSku(engine, sku)) {
+                sendJson(res, 409, "{\"ok\":false,\"message\":\"Khong the xoa san pham vi dang co don hang PENDING tham chieu toi SKU nay.\",\"meta\":" + meta + "}");
+            } else {
+                sendJson(res, 400, "{\"ok\":false,\"message\":\"Xoa san pham that bai.\",\"meta\":" + meta + "}");
+            }
             return;
         }
         sendJson(res, 200, "{\"ok\":true,\"message\":\"Da xoa san pham.\",\"meta\":" + meta + "}");
@@ -618,7 +650,17 @@ int main() {
 
         std::string meta = buildMetaJson("Engine::createOrder", "OrderHeap / HashTable", "O(log M)", elapsedMilliseconds(t0, t1));
         if (!ok) {
-            sendJson(res, 409, "{\"ok\":false,\"message\":\"Khong the tao don (trung ma don hoac SKU khong ton tai).\",\"meta\":" + meta + "}");
+            if (engine.findOrder(o.orderId) != nullptr) {
+                sendJson(res, 409, "{\"ok\":false,\"message\":\"Ma don hang da ton tai.\",\"meta\":" + meta + "}");
+            } else if (const Product* p = engine.getProductBySku(o.sku); p == nullptr) {
+                sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong tim thay san pham voi SKU nay.\",\"meta\":" + meta + "}");
+            } else if (p->stock < o.quantity) {
+                std::string msg = "Khong du ton kho (ton kho hien tai: " + std::to_string(p->stock)
+                                + ", yeu cau: " + std::to_string(o.quantity) + ").";
+                sendJson(res, 409, "{\"ok\":false,\"message\":\"" + jsonEscape(msg) + "\",\"meta\":" + meta + "}");
+            } else {
+                sendJson(res, 400, "{\"ok\":false,\"message\":\"Tao don hang that bai.\",\"meta\":" + meta + "}");
+            }
             return;
         }
         sendJson(res, 201, "{\"ok\":true,\"message\":\"Da tao don hang moi.\",\"order\":" + orderToJson(o) + ",\"meta\":" + meta + "}");
@@ -652,7 +694,13 @@ int main() {
 
         std::string meta = buildMetaJson("Engine::cancelOrder", "OrderHeap", "O(log M)", elapsedMilliseconds(t0, t1));
         if (!ok) {
-            sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong the huy don (khong ton tai hoac khong o trang thai PENDING).\",\"meta\":" + meta + "}");
+            const Order* existing = engine.findOrder(orderId);
+            if (existing == nullptr) {
+                sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong tim thay don hang.\",\"meta\":" + meta + "}");
+            } else {
+                std::string msg = "Don hang da duoc xu ly hoac da huy (" + orderStatusToString(existing->status) + ").";
+                sendJson(res, 409, "{\"ok\":false,\"message\":\"" + jsonEscape(msg) + "\",\"meta\":" + meta + "}");
+            }
             return;
         }
         sendJson(res, 200, "{\"ok\":true,\"message\":\"Da huy don hang.\",\"meta\":" + meta + "}");
@@ -674,7 +722,13 @@ int main() {
 
         std::string meta = buildMetaJson("Engine::upgradeOrderPriority", "OrderHeap", "O(log M)", elapsedMilliseconds(t0, t1));
         if (!ok) {
-            sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong the doi uu tien (don khong ton tai hoac khong PENDING).\",\"meta\":" + meta + "}");
+            const Order* existing = engine.findOrder(orderId);
+            if (existing == nullptr) {
+                sendJson(res, 404, "{\"ok\":false,\"message\":\"Khong tim thay don hang.\",\"meta\":" + meta + "}");
+            } else {
+                std::string msg = "Don hang da duoc xu ly hoac da huy (" + orderStatusToString(existing->status) + ").";
+                sendJson(res, 409, "{\"ok\":false,\"message\":\"" + jsonEscape(msg) + "\",\"meta\":" + meta + "}");
+            }
             return;
         }
         sendJson(res, 200, "{\"ok\":true,\"message\":\"Da cap nhat muc uu tien don hang.\",\"meta\":" + meta + "}");
@@ -691,7 +745,9 @@ int main() {
 
         std::string meta = buildMetaJson("Engine::undoLastProductAction", "UndoStack", "O(1) / O(log N)", elapsedMilliseconds(t0, t1));
         if (!ok) {
-            sendJson(res, 400, "{\"ok\":false,\"message\":\"Khong co thao tac kho nao de hoan tac.\",\"meta\":" + meta + "}");
+            std::string errMsg = !msg.empty() ? msg : "Khong co thao tac kho nao de hoan tac.";
+            int statusCode = (errMsg.find("PENDING") != std::string::npos) ? 409 : 400;
+            sendJson(res, statusCode, "{\"ok\":false,\"message\":\"" + jsonEscape(errMsg) + "\",\"meta\":" + meta + "}");
             return;
         }
         sendJson(res, 200, "{\"ok\":true,\"message\":\"" + jsonEscape(msg) + "\",\"meta\":" + meta + "}");

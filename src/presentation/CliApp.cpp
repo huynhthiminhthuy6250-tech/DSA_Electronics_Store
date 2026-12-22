@@ -111,6 +111,17 @@ CliApp::CliApp(Engine& engine, const std::string& productFile, const std::string
     : engine_(engine), productFile_(productFile), orderFile_(orderFile) {}
 namespace {
 
+// ham kiem tra san pham co dang duoc tham chieu boi don hang PENDING nao khong
+bool hasPendingOrderForSku(const Engine& engine, const std::string& sku) {
+    const std::vector<Order> orders = engine.exportAllOrders();
+    for (const auto& o : orders) {
+        if (o.sku == sku && o.status == OrderStatus::PENDING) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // ham xu ly quan ly san pham (MC1)
 void handleProductManagement(Engine& engine) {
     while (true) {
@@ -165,8 +176,13 @@ void handleProductManagement(Engine& engine) {
             std::string sku = readLine("  Nhap SKU can xoa: ");
             if (engine.removeProduct(sku)) {
                 std::cout << "  [OK] Da xoa san pham " << sku << ".\n";
+            } else if (engine.getProductBySku(sku) == nullptr) {
+                std::cout << "  [!] Khong tim thay SKU de xoa: " << sku << "\n";
+            } else if (hasPendingOrderForSku(engine, sku)) {
+                std::cout << "  [!] Khong the xoa san pham " << sku
+                          << " vi dang co don hang PENDING tham chieu toi SKU nay.\n";
             } else {
-                std::cout << "  [!] Khong tim thay SKU de xoa.\n";
+                std::cout << "  [!] Xoa san pham that bai.\n";
             }
         } else {
             std::cout << "  [!] Lua chon khong hop le.\n";
@@ -201,11 +217,11 @@ void CliApp::handleFindBySku() {
 
 void CliApp::handleFilterByPrice() {
     std::cout << "\n--- LOC SAN PHAM THEO KHOANG GIA ---\n";
-    long long minPrice = readLongLong("  Gia thap nhat (VND): ");
-    long long maxPrice = readLongLong("  Gia cao nhat  (VND): ");
+    long long minPrice = readLongLong("  Gia thap nhat (VND > 0): ");
+    long long maxPrice = readLongLong("  Gia cao nhat  (VND > 0): ");
 
-    if (minPrice < 0 || maxPrice < 0 || minPrice > maxPrice) {
-        std::cout << "  [!] Khoang gia khong hop le (yeu cau 0 <= minPrice <= maxPrice).\n";
+    if (minPrice <= 0 || maxPrice <= 0 || minPrice > maxPrice) {
+        std::cout << "  [!] Khoang gia khong hop le (yeu cau 0 < minPrice <= maxPrice).\n";
         return;
     }
 
@@ -234,7 +250,9 @@ void CliApp::handleUndo() {
     if (engine_.undoLastProductAction(message)) {
         std::cout << "  [OK] Da hoan tac: " << message << "\n";
     } else {
-        std::cout << "  [!] Khong co thao tac kho nao de hoan tac.\n";
+        std::cout << "  [!] "
+                  << (!message.empty() ? message : "Khong co thao tac kho nao de hoan tac.")
+                  << "\n";
     }
 }
 void CliApp::handleOrders() {
@@ -265,8 +283,16 @@ void CliApp::handleOrders() {
             }
             if (engine_.createOrder(o)) {
                 std::cout << "  [OK] Da tao don hang " << o.orderId << ".\n";
+            } else if (engine_.findOrder(o.orderId) != nullptr) {
+                std::cout << "  [!] Ma don hang " << o.orderId << " da ton tai.\n";
+            } else if (const Product* p = engine_.getProductBySku(o.sku); p == nullptr) {
+                std::cout << "  [!] Khong tim thay san pham voi SKU: " << o.sku << "\n";
+            } else if (p->stock < o.quantity) {
+                std::cout << "  [!] Khong du ton kho cho SKU " << o.sku
+                          << " (ton kho hien tai: " << p->stock
+                          << ", yeu cau: " << o.quantity << ").\n";
             } else {
-                std::cout << "  [!] Tao don that bai (trung ma don, khong co SKU hoac khong du ton kho).\n";
+                std::cout << "  [!] Tao don hang that bai.\n";
             }
         } else if (sub == 2) {
             Order processed;
@@ -289,19 +315,31 @@ void CliApp::handleOrders() {
             if (engine_.cancelOrder(orderId)) {
                 std::cout << "  [OK] Da huy don hang " << orderId << ".\n";
             } else {
-                std::cout << "  [!] Huy that bai (khong tim thay hoac don da xu ly/da huy).\n";
+                const Order* existing = engine_.findOrder(orderId);
+                if (existing == nullptr) {
+                    std::cout << "  [!] Khong tim thay don hang: " << orderId << "\n";
+                } else {
+                    std::cout << "  [!] Don hang da duoc xu ly hoac da huy (trang thai hien tai: "
+                              << statusLabel(existing->status) << ").\n";
+                }
             }
         } else if (sub == 5) {
             std::string orderId = readLine("  Nhap ma don hang can nang uu tien: ");
             int newPriority = readInt("  Nhap do uu tien moi (1..3): ");
             if (newPriority < 1 || newPriority > 3) {
-                std::cout << "  [!] Do uu tien phai nam trong khoang 1 den 3.\n";
+                std::cout << "  [!] Muc uu tien khong hop le (chi nhan 1..3).\n";
                 continue;
             }
             if (engine_.upgradeOrderPriority(orderId, newPriority)) {
                 std::cout << "  [OK] Da cap nhat uu tien cho don " << orderId << ".\n";
             } else {
-                std::cout << "  [!] Cap nhat that bai (khong tim thay don hoac trang thai khong hop le).\n";
+                const Order* existing = engine_.findOrder(orderId);
+                if (existing == nullptr) {
+                    std::cout << "  [!] Khong tim thay don hang: " << orderId << "\n";
+                } else {
+                    std::cout << "  [!] Don hang da duoc xu ly hoac da huy (trang thai hien tai: "
+                              << statusLabel(existing->status) << ").\n";
+                }
             }
         } else {
             std::cout << "  [!] Lua chon khong hop le.\n";

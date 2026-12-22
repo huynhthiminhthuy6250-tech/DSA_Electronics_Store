@@ -193,15 +193,15 @@
           <div class="price-filter-bar">
             <div class="price-presets" role="group" aria-label="Chọn nhanh khoảng giá">
               <button class="chip active" data-min="" data-max="" type="button">Tất cả</button>
-              <button class="chip" data-min="0" data-max="4999999" type="button">Dưới 5 triệu</button>
+              <button class="chip" data-min="1" data-max="4999999" type="button">Dưới 5 triệu</button>
               <button class="chip" data-min="5000000" data-max="15000000" type="button">5 – 15 triệu</button>
               <button class="chip" data-min="15000001" data-max="30000000" type="button">15 – 30 triệu</button>
               <button class="chip" data-min="30000001" data-max="" type="button">Trên 30 triệu</button>
             </div>
             <div class="price-custom">
-              <input type="number" id="minPriceInput" placeholder="Giá từ (đ)" min="0" />
+              <input type="number" id="minPriceInput" placeholder="Giá từ (đ)" min="1" />
               <span class="sep">–</span>
-              <input type="number" id="maxPriceInput" placeholder="Đến (đ)" min="0" />
+              <input type="number" id="maxPriceInput" placeholder="Đến (đ)" min="1" />
               <button class="btn btn-primary btn-sm" id="btnFilterPrice" type="button">Lọc giá</button>
             </div>
           </div>
@@ -290,7 +290,7 @@
         <div class="panel-header">
           <div>
             <h2>Bằng chứng hiệu năng (Benchmark)</h2>
-            <p class="panel-desc">So sánh thời gian thực thi (ms) tại 2 mốc 10.000 và 100.000 bản ghi</p>
+            <p class="panel-desc">So sánh thời gian thực thi trung vị 5 lượt (ms) tại 2 mốc 10.000 và 100.000 bản ghi</p>
           </div>
           <button class="btn btn-outline btn-sm" id="btnReloadBenchmark" type="button">↻ Tải lại số liệu</button>
         </div>
@@ -334,16 +334,19 @@
             <table class="projector-table">
               <thead>
                 <tr>
-                  <th>Quy mô dữ liệu</th>
+                  <th>Quy mô</th>
                   <th>Thao tác</th>
-                  <th class="text-right">Số truy vấn</th>
-                  <th class="text-right">Baseline (ms)</th>
-                  <th class="text-right">DSA Core (ms)</th>
-                  <th class="text-right">Tăng tốc (Speedup)</th>
+                  <th class="text-right">Ops</th>
+                  <th class="text-right">Avg k</th>
+                  <th class="text-right">Base Avg (ms)</th>
+                  <th class="text-right">Base Worst (ms)</th>
+                  <th class="text-right">DSA Avg (ms)</th>
+                  <th class="text-right">DSA Worst (ms)</th>
+                  <th class="text-right">Baseline / DSA</th>
                 </tr>
               </thead>
               <tbody id="benchmarkTableBody">
-                <tr><td colspan="6" class="empty-cell">Đang tải dữ liệu benchmark...</td></tr>
+                <tr><td colspan="9" class="empty-cell">Đang tải dữ liệu benchmark...</td></tr>
               </tbody>
             </table>
           </div>

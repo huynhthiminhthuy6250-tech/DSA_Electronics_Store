@@ -1,4 +1,4 @@
-﻿#include "../../include/core/UndoStack.hpp"
+#include "../../include/core/UndoStack.hpp"
 
 UndoStack::UndoStack(size_t maxCapacity)
     : maxCapacity_(maxCapacity), start_(0), count_(0) {

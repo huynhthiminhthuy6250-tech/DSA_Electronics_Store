@@ -22,7 +22,7 @@ struct UndoRecord {
 
 class UndoStack {
 public:
-    explicit UndoStack(size_t maxCapacity = 100);
+    explicit UndoStack(size_t maxCapacity = 50);
 
     void push(const UndoRecord& record);
     bool pop(UndoRecord& outRecord);
